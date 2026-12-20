@@ -2,3 +2,4 @@ node_modules
 tests/*.png
 tests/shots/
 package-lock.json
+*-debug.log
