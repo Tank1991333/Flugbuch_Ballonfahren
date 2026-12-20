@@ -151,6 +151,24 @@ const URL0 = "http://localhost:8765/";
   ok(await s.evaluate(() => !localStorage.fluege && !localStorage.zugang) && ![...DB2.keys()].some(k => k.includes("GASTUID")), "Konto löschen mit Häkchen: Cloud und Gerät leer");
   await c4.close();
 
+  // ---- Sicherheit: präpariertes Backup mit HTML in den Monitor-Vorgaben ----
+  const [c5, m] = await neu([OHNE_CLOUD, () => { localStorage.willkommen = "1"; }]);
+  await m.goto(URL0 + "#einstellungen"); await m.waitForTimeout(500);
+  const boese = JSON.stringify({ version: 3, fluege: [], stammdaten: { pilot: "X" }, monitor: { erforderlicheStunden: '<img id="boese" src="x">', zeitraumMonate: "<b id=boese2>9</b>", erforderlicheLandungen: 99999 } });
+  await m.setInputFiles("#imp", { name: "b.json", mimeType: "application/json", buffer: Buffer.from(boese) }); await m.waitForTimeout(600);
+  await m.evaluate(() => zeige("dashboard"));
+  ok(await m.evaluate(() => !document.getElementById("boese") && !document.getElementById("boese2") && typeof mon.erforderlicheStunden === "number" && mon.zeitraumMonate === 24 && mon.erforderlicheLandungen === 1000), "Präpariertes Backup: kein fremdes HTML im Monitor, Werte als Zahlen begrenzt: " + JSON.stringify(await m.evaluate(() => ({ mon, b: !!document.getElementById("boese"), dlg: document.querySelector("dialog[open]")?.id }))));
+  await c5.close();
+  // ---- Sicherheit: neue Konten mit mindestens 8 Zeichen ----
+  const [c6, k] = await neu([]);
+  await c6.exposeBinding("__db", (_, op, path) => op === "list" ? [] : null);
+  await k.goto(URL0); await k.waitForTimeout(800);
+  await k.fill("#torEmail", "kurz@test.at"); await k.fill("#torPass", "geheim7"); await k.click("#torReg"); await k.waitForTimeout(400);
+  ok((await k.textContent("#torStatus")).includes("8 Zeichen") && await k.isVisible("#torLogin"), "Registrieren mit 7 Zeichen abgelehnt: " + await k.textContent("#torStatus"));
+  await k.fill("#torEmail", "admin@test.at"); await k.fill("#torPass", "geheim1"); await k.click("#torAn"); await k.waitForTimeout(1200);
+  ok(!(await k.isVisible("#torLogin")), "Anmelden mit älterem, kürzerem Passwort funktioniert weiter");
+  await c6.close();
+
   await b.close();
   ext.filter(x => x.startsWith("UNERWARTET")).forEach(x => log.push("FEHLER " + x));
   console.log(log.join("\n"));

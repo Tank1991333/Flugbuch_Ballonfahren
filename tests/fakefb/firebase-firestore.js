@@ -8,7 +8,9 @@ async function allowed(path, op, v) {
   if (!u) return false;
   if (path.startsWith("live/")) { const isA = u.uid === ADMIN, frei = !!u.emailVerified && !!(await window.__db("get", "freigaben/" + u.uid)), alt = await window.__db("get", path);
     if (op === "delete") return alt?.uid === u.uid;
-    return (isA || frei) && path.split("/")[1].length >= 20 && v?.uid === u.uid && v.ablauf <= Date.now() + 46800000 && (!alt || (alt.uid === u.uid && alt.ablauf === v.ablauf)); }
+    const KEYS = ["uid", "pilot", "ballon", "start", "ablauf", "zeit", "posZeit", "lat", "lng", "hoehe", "speed", "kurs", "genauigkeit", "spur", "status", "landung"];
+    const daten = !!v && Object.keys(v).every(k => KEYS.includes(k)) && typeof v.pilot === "string" && v.pilot.length <= 200 && typeof v.ballon === "string" && v.ballon.length <= 50 && Array.isArray(v.spur) && v.spur.length <= 4100 && ["fahrt", "gelandet"].includes(v.status);
+    return (isA || frei) && daten && path.split("/")[1].length >= 20 && v?.uid === u.uid && v.ablauf <= Date.now() + 46800000 && (!alt || (alt.uid === u.uid && alt.ablauf === v.ablauf)); }
   const p = path.split("/"), isA = u.uid === ADMIN, best = !!u.emailVerified, frei = best && !!(await window.__db("get", "freigaben/" + u.uid));
   if (p[0] === "users") return p[1] === u.uid && (isA || frei);
   if (p[0] === "anfragen") return op === "write" ? best && p.length > 1 && p[1] === u.uid && Object.keys(v || {}).every(k => ["email", "zeit"].includes(k)) && v.email === u.email : p.length === 1 ? isA : (p[1] === u.uid || isA);

@@ -91,53 +91,9 @@ service cloud.firestore {
 
 ### Freigabe für andere Benutzer (optional)
 
-Mit `adminUid` in `firebase-config.js` darf zwar jeder ein Konto anlegen, die Cloud funktioniert aber erst nach Freischaltung durch den Administrator (Einstellungen → Freischaltung). Dazu in Firestore diese Regeln verwenden und `ADMIN_UID` durch die eigene Benutzer-ID (Einstellungen → Konto) ersetzen:
+Mit `adminUid` in `firebase-config.js` darf zwar jeder ein Konto anlegen, die Cloud funktioniert aber erst nach Freischaltung durch den Administrator (Einstellungen → Freischaltung). Dazu in Firestore die Regeln aus der Datei [`firestore.rules`](firestore.rules) komplett übernehmen und veröffentlichen (Firebase-Konsole → Firestore Database → Regeln). Die dort eingetragene Administrator-ID muss mit `adminUid` in `firebase-config.js` übereinstimmen; bei einem eigenen Projekt die eigene Benutzer-ID (Einstellungen → Konto) eintragen.
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function istAdmin() { return request.auth != null && request.auth.uid == "ADMIN_UID"; }
-    function bestaetigt() { return request.auth != null && request.auth.token.email_verified == true; }
-    function freigegeben() { return bestaetigt() && exists(/databases/$(database)/documents/freigaben/$(request.auth.uid)); }
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid && (istAdmin() || freigegeben());
-    }
-    match /anfragen/{uid} {
-      allow create, update: if bestaetigt() && request.auth.uid == uid
-                            && request.resource.data.keys().hasOnly(["email", "zeit"]) && request.resource.data.email == request.auth.token.email;
-      allow read, delete: if request.auth != null && (request.auth.uid == uid || istAdmin());
-    }
-    match /freigaben/{uid} {
-      allow read: if request.auth != null && (request.auth.uid == uid || istAdmin());
-      allow write: if istAdmin();
-      allow delete: if request.auth != null && request.auth.uid == uid; // beim Löschen des eigenen Kontos
-    }
-    match /live/{token} { // Verfolger-Link: lesbar mit dem Link, solange gültig; schreiben nur der eigene, freigeschaltete Pilot
-      allow get: if resource.data.ablauf > request.time.toMillis();
-      allow list: if request.auth != null && resource.data.uid == request.auth.uid; // eigene Links aufräumen
-      allow create: if (istAdmin() || freigegeben()) && token.size() >= 20 && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.ablauf <= request.time.toMillis() + 46800000;
-      allow update: if (istAdmin() || freigegeben()) && resource.data.uid == request.auth.uid
-                    && request.resource.data.uid == request.auth.uid && request.resource.data.ablauf == resource.data.ablauf;
-      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
-    }
-    match /fehler/{id} { // Fehlerprotokoll der App (ohne Fahrtdaten)
-      allow create: if (istAdmin() || freigegeben()) && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.keys().hasOnly(["uid", "email", "msg", "quelle", "zeit", "version", "geraet"])
-                    && request.resource.data.msg is string && request.resource.data.msg.size() <= 500
-                    && request.resource.data.quelle is string && request.resource.data.quelle.size() <= 1000;
-      allow read, delete: if istAdmin();
-    }
-    match /rueckmeldungen/{id} {
-      allow create: if (istAdmin() || freigegeben()) && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.keys().hasOnly(["uid", "email", "text", "zeit", "version", "geraet"])
-                    && request.resource.data.text is string && request.resource.data.text.size() <= 4000;
-      allow read, delete: if istAdmin();
-    }
-  }
-}
-```
+Die Regeln werden bei jeder Änderung automatisch im offiziellen Firestore-Emulator geprüft (`tests/regeln`): wer was lesen und schreiben darf, für Gäste, unbestätigte, wartende und freigeschaltete Konten sowie den Administrator.
 
 Rückmeldungen (Einstellungen → Rückmeldung) und das automatische Fehlerprotokoll erscheinen beim Administrator unter Einstellungen → Freischaltung.
 

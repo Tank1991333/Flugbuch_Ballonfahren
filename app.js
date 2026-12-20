@@ -57,7 +57,10 @@ async function tracksUmziehen() {
 // Datenschlüssel bleiben kompatibel zur alten Version
 let fluege = load("fluege", []);
 let stamm = load("stammdaten", {});
-let mon = { zeitraumMonate: 24, erforderlicheStunden: 6, erforderlicheLandungen: 10, ...load("monitorEinstellungen", {}) };
+// Monitor-Vorgaben immer als Zahlen in sinnvollen Grenzen (Schutz vor manipulierten Backups oder Cloud-Daten)
+const monNorm = m => { const z = (v, d, lo, hi) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  return { zeitraumMonate: Math.round(z(m?.zeitraumMonate, 24, 1, 120)), erforderlicheStunden: z(m?.erforderlicheStunden, 6, 0, 1000), erforderlicheLandungen: Math.round(z(m?.erforderlicheLandungen, 10, 0, 1000)) }; };
+let mon = monNorm(load("monitorEinstellungen", {}));
 let aktiv = load("aktiveFahrt", null); // {f: Fahrt, t: Trackpunkte} – überlebt Neuladen/Absturz
 let stile = [], stilNr = 0, zentriert = false, standbyId = null, folgeBis = 0, watch = null, wake = null, karte = null, ebene = null, liveL = null, pos = null, lastSave = 0, bearbeite = null;
 // Fahrten aus Import oder Cloud vereinheitlichen: Zahlen als Zahlen, Texte als Texte (verhindert eingeschleustes HTML)
@@ -630,7 +633,7 @@ $("ballonSel").onchange = () => {
 };
 Object.entries({ mZ: "zeitraumMonate", mS: "erforderlicheStunden", mL: "erforderlicheLandungen" }).forEach(([id, k]) => {
   $(id).value = mon[k];
-  $(id).onchange = () => { const v = parseFloat($(id).value); if (v >= 0) mon[k] = v; $(id).value = mon[k]; save("monitorEinstellungen", mon); render(); };
+  $(id).onchange = () => { const v = parseFloat($(id).value); if (v >= 0) mon = monNorm({ ...mon, [k]: v }); $(id).value = mon[k]; save("monitorEinstellungen", mon); render(); };
 });
 $("expB").onclick = async () => { // Backup enthält die Spuren aus IndexedDB
   const voll = await Promise.all(fluege.map(async f => hatTrack(f) ? { ...f, track: await spur(f) } : f));
@@ -672,7 +675,7 @@ $("imp").onchange = async e => {
     let zusatz = "";
     if (istObjekt(d.stammdaten) && confirm("Das Backup enthält auch Ausrüstung, Gasflaschen, Fahrzeuge, Pilotenprofil und Einstellungen.\nÜbernehmen? Fehlendes wird ergänzt, bei Abweichungen bleibt der Stand auf diesem Gerät.")) {
       stamm = zusammenfuehren({}, stamm, d.stammdaten, true); save("stammdaten", stamm);
-      if (istObjekt(d.monitor)) { mon = zusammenfuehren({ zeitraumMonate: 24, erforderlicheStunden: 6, erforderlicheLandungen: 10 }, mon, d.monitor, true); save("monitorEinstellungen", mon); }
+      if (istObjekt(d.monitor)) { mon = monNorm(zusammenfuehren({ zeitraumMonate: 24, erforderlicheStunden: 6, erforderlicheLandungen: 10 }, mon, d.monitor, true)); save("monitorEinstellungen", mon); }
       ["pilot", "ballon", "ballontyp", "maintenance", "volumen", "leergewicht", "maxtemp"].forEach(k => { $(k).value = stamm[k] || ""; });
       $("mZ").value = mon.zeitraumMonate; $("mS").value = mon.erforderlicheStunden; $("mL").value = mon.erforderlicheLandungen;
       profilRender(); zusatz = "\nAusrüstung und Einstellungen wurden übernommen.";
@@ -1265,7 +1268,7 @@ function cloudUebernehmen(d) {
     profilRender();
   }
   if (d.mon) {
-    mon = { zeitraumMonate: 24, erforderlicheStunden: 6, erforderlicheLandungen: 10, ...d.mon }; localStorage.setItem("monitorEinstellungen", JSON.stringify(mon));
+    mon = monNorm(d.mon); localStorage.setItem("monitorEinstellungen", JSON.stringify(mon));
     $("mZ").value = mon.zeitraumMonate; $("mS").value = mon.erforderlicheStunden; $("mL").value = mon.erforderlicheLandungen;
   }
   if (d.theme) { localStorage.setItem("theme", JSON.stringify(d.theme)); theme(d.theme, false); }
@@ -1345,6 +1348,9 @@ willkommen(!localStorage.getItem("willkommen") && !stamm.pilot && !fluege.length
 
 // „Neu in dieser Version“: einmal nach einem Update anzeigen. Neueste Version zuerst; bei jeder Neuerung oben einen Eintrag ergänzen.
 const NEUIGKEITEN = [
+  { id: "2026-12-20", titel: "Mehr Sicherheit", punkte: [
+    "Neue Konten brauchen ein Passwort mit mindestens 8 Zeichen. Bestehende Passwörter funktionieren weiter.",
+    "Verfolger-Link und Einstellungen sind gegen manipulierte Daten besser abgesichert."] },
   { id: "2026-11-08", titel: "Fehlerbehebung", punkte: [
     "Fahrtplanung: Berechnete Trajektorien bleiben jetzt erhalten, auch wenn die App zwischendurch geschlossen wird. Sie kommen dann wie geplant zur Fahrt und ins Planungs-PDF."] },
   { id: "2026-11-07", titel: "Fehlerbehebung", punkte: [

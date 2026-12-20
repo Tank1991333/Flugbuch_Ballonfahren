@@ -1,0 +1,51 @@
+// Firestore-Regeln für das Ballonflugbuch (Freigabe-Modus). In der Firebase-Konsole unter Firestore Database → Regeln komplett ersetzen und veröffentlichen.
+// Die Administrator-ID muss mit adminUid in firebase-config.js übereinstimmen. Geprüft von tests/regeln (offizieller Firestore-Emulator).
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function istAdmin() { return request.auth != null && request.auth.uid == "ahg4hJgbbcflgWxyerVdW7O0vvO2"; }
+    function bestaetigt() { return request.auth != null && request.auth.token.email_verified == true; }
+    function freigegeben() { return bestaetigt() && exists(/databases/$(database)/documents/freigaben/$(request.auth.uid)); }
+    function liveDaten() { // Verfolger-Link: nur die Felder, die die App sendet, in begrenzter Größe
+      let d = request.resource.data;
+      return d.keys().hasOnly(["uid", "pilot", "ballon", "start", "ablauf", "zeit", "posZeit", "lat", "lng", "hoehe", "speed", "kurs", "genauigkeit", "spur", "status", "landung"])
+        && d.pilot is string && d.pilot.size() <= 200 && d.ballon is string && d.ballon.size() <= 50
+        && d.spur is list && d.spur.size() <= 4100 && d.status in ["fahrt", "gelandet"];
+    }
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid && (istAdmin() || freigegeben());
+    }
+    match /anfragen/{uid} {
+      allow create, update: if bestaetigt() && request.auth.uid == uid
+                            && request.resource.data.keys().hasOnly(["email", "zeit"]) && request.resource.data.email == request.auth.token.email;
+      allow read, delete: if request.auth != null && (request.auth.uid == uid || istAdmin());
+    }
+    match /freigaben/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || istAdmin());
+      allow write: if istAdmin();
+      allow delete: if request.auth != null && request.auth.uid == uid; // beim Löschen des eigenen Kontos
+    }
+    match /live/{token} { // Verfolger-Link: lesbar mit dem Link, solange gültig; schreiben nur der eigene, freigeschaltete Pilot
+      allow get: if resource.data.ablauf > request.time.toMillis();
+      allow list: if request.auth != null && resource.data.uid == request.auth.uid; // eigene Links aufräumen
+      allow create: if (istAdmin() || freigegeben()) && token.size() >= 20 && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.ablauf <= request.time.toMillis() + 46800000 && liveDaten();
+      allow update: if (istAdmin() || freigegeben()) && resource.data.uid == request.auth.uid
+                    && request.resource.data.uid == request.auth.uid && request.resource.data.ablauf == resource.data.ablauf && liveDaten();
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+    match /fehler/{id} { // Fehlerprotokoll der App (ohne Fahrtdaten)
+      allow create: if (istAdmin() || freigegeben()) && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(["uid", "email", "msg", "quelle", "zeit", "version", "geraet"])
+                    && request.resource.data.msg is string && request.resource.data.msg.size() <= 500
+                    && request.resource.data.quelle is string && request.resource.data.quelle.size() <= 1000;
+      allow read, delete: if istAdmin();
+    }
+    match /rueckmeldungen/{id} {
+      allow create: if (istAdmin() || freigegeben()) && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(["uid", "email", "text", "zeit", "version", "geraet"])
+                    && request.resource.data.text is string && request.resource.data.text.size() <= 4000;
+      allow read, delete: if istAdmin();
+    }
+  }
+}

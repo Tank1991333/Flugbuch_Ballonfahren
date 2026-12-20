@@ -1,0 +1,29 @@
+name: Firestore-Regeln prüfen
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  regeln:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Emulator und Testwerkzeuge installieren
+        working-directory: tests/regeln
+        run: npm install --no-audit --no-fund
+      - name: Rechte je Rolle im offiziellen Firestore-Emulator prüfen
+        working-directory: tests/regeln
+        run: npm test
