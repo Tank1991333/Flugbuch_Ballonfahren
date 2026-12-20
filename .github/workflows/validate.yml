@@ -36,6 +36,8 @@ jobs:
           node -e 'for (const f of ["vercel.json", "manifest.webmanifest"]) JSON.parse(require("fs").readFileSync(f, "utf8"))'
           node -e 'const s = require("fs").readFileSync("index.html", "utf8"), c = s.match(/<script>([\s\S]*?)<\/script>/)[1], h = require("crypto").createHash("sha256").update(c).digest("base64"); if (!s.includes("sha256-" + h)) { console.error("CSP-Hash des Inline-Skripts passt nicht, neu: sha256-" + h); process.exit(1); }'
       - name: Alle Dateien des Offline-Speichers vorhanden
-        run: node -e 'const s = require("fs").readFileSync("sw.js", "utf8"), l = eval(s.match(/SHELL = (\[[\s\S]*?\]);/)[1]); const f = l.filter(x => x !== "./" && !require("fs").existsSync(x)); if (f.length) { console.error("Fehlt im Repo: " + f); process.exit(1); }'
+        run: |
+          node -e 'const s = require("fs").readFileSync("sw.js", "utf8"), l = eval(s.match(/SHELL = (\[[\s\S]*?\]);/)[1]); const f = l.filter(x => x !== "./" && !require("fs").existsSync(x)); if (f.length) { console.error("Fehlt im Repo: " + f); process.exit(1); }'
       - name: Keine externen Schriften oder CDNs
-        run: "! grep -n 'unpkg.com\\|fonts.googleapis\\|fonts.gstatic' index.html verfolgen.html datenschutz.html style.css"
+        run: |
+          ! grep -n 'unpkg.com\|fonts.googleapis\|fonts.gstatic' index.html verfolgen.html datenschutz.html style.css

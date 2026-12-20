@@ -76,7 +76,7 @@
   const meldung = e => ({
     "auth/invalid-credential": "E-Mail oder Passwort ist falsch.", "auth/wrong-password": "E-Mail oder Passwort ist falsch.",
     "auth/user-not-found": "E-Mail oder Passwort ist falsch.", "auth/invalid-email": "Die E-Mail-Adresse ist ungültig.",
-    "auth/email-already-in-use": "Diese E-Mail ist schon registriert. Bitte anmelden.", "auth/weak-password": "Das Passwort ist zu kurz (mindestens 6 Zeichen).",
+    "auth/email-already-in-use": "Diese E-Mail ist schon registriert. Bitte anmelden.", "auth/weak-password": "Das Passwort ist zu kurz oder zu einfach (mindestens 8 Zeichen).",
     "auth/network-request-failed": "Keine Verbindung. Bitte später erneut versuchen.", "auth/too-many-requests": "Zu viele Versuche. Bitte ein paar Minuten warten.",
     "permission-denied": "Zugriff verweigert. Bitte die Firestore-Regeln prüfen."
   }[e?.code] || e?.message || "Unbekannter Fehler.");
@@ -333,6 +333,7 @@
   async function anmelden(neu, p = "c") { // p = "c" (Einstellungen) oder "tor" (Anmeldebildschirm)
     const mail = E(p === "c" ? "cEmail" : "torEmail").value.trim(), pw = E(p === "c" ? "cPass" : "torPass").value;
     if (!mail || !pw) return status("Bitte E-Mail und Passwort eingeben.", true);
+    if (neu && pw.length < 8) return status("Das Passwort ist zu kurz (mindestens 8 Zeichen).", true); // Anmelden mit älteren, kürzeren Passwörtern bleibt möglich
     try {
       const { auth, A } = await laden();
       status(neu ? "Konto wird erstellt …" : "Anmeldung …");
